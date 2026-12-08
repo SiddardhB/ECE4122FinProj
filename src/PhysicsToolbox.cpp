@@ -2,6 +2,7 @@
 #include "Collisions.h"
 #include <algorithm>
 #include <utility>
+#include <stdexcept>
 
 void PhysicsToolbox::setGravity(Vec2 g)
 {
@@ -42,6 +43,7 @@ void PhysicsToolbox::updateObject(
 
 void PhysicsToolbox::step(std::vector<Shapes>& objects, double dt)
 {
+    if (!std::isfinite(dt) || dt <= 0.0) throw std::invalid_argument("Invalid time step");
     stats = {};
     if (objects.empty()) return;
     // Small scenes avoid waking workers for work that is cheaper to do inline.
@@ -98,6 +100,7 @@ void PhysicsToolbox::step(std::vector<Shapes>& objects, double dt)
 void PhysicsToolbox::stepBruteForce(
     std::vector<Shapes>& objects, double dt) const
 {
+    if (!std::isfinite(dt) || dt <= 0.0) throw std::invalid_argument("Invalid time step");
     // Velocity Verlet integration
     for (Shapes& object : objects)
     {

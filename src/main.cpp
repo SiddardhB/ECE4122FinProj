@@ -3,17 +3,18 @@
 #include <GLFW/glfw3.h>
 #include "Renderer.h"
 #include "GUIManager.h"
+#include "SandboxScene.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <iostream>
 #include <random>
 #include <stdexcept>
+#include <utility>
 
 namespace
 {
-constexpr double halfWidth = 16.0, halfHeight = 9.0;
-constexpr std::size_t maxBodies = 5000; // Interactive cap; larger scenes use the headless benchmark.
+using namespace SandboxScene;
 constexpr int maxStepsPerFrame = 16;
 using Clock = std::chrono::steady_clock;
 
@@ -22,45 +23,39 @@ double elapsedMs(Clock::time_point start)
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
 }
 
-// Temporary sandbox wall handling: separate from the supplied collision engine.
-// Replace with the engine's boundary handling when available.
-void applyWalls(Shapes& s)
+Shapes makeBody(Vec2 p, const SimulationControls& c)
 {
-    if (s.mass == 0.0 || s.type != ShapeType::Circle) return;
-    double xLimit = halfWidth - s.radius, yLimit = halfHeight - s.radius;
-    double e = std::clamp(s.restitution, 0.0, 1.0);
-    if (s.position.x < -xLimit || s.position.x > xLimit)
+    const double pi = 3.14159265358979323846;
+    double mass = c.staticBody ? 0.0 : c.mass;
+    Shapes s;
+    if (c.shape == 1) s = Shapes::createRectangle(p,c.width,c.height,mass);
+    else if (c.shape == 2)
     {
-        if (s.position.x * s.velocity.x > 0.0) s.velocity.x *= -e;
-        s.position.x = std::clamp(s.position.x, -xLimit, xLimit);
+        std::vector<Vec2> vertices;
+        for (int i=0; i<c.sides; ++i)
+        {
+            double a = 2*pi*i/c.sides;
+            vertices.emplace_back(c.radius*std::cos(a),c.radius*std::sin(a));
+        }
+        s = Shapes::createPolygon(p,vertices,mass);
     }
-    if (s.position.y < -yLimit || s.position.y > yLimit)
-    {
-        if (s.position.y * s.velocity.y > 0.0) s.velocity.y *= -e;
-        s.position.y = std::clamp(s.position.y, -yLimit, yLimit);
-    }
-}
-
-bool spawnCircle(std::vector<Shapes>& objects, Vec2 p, const SimulationControls& c)
-{
-    if (objects.size() >= maxBodies) return false;
-    if (std::abs(p.x) + c.radius > halfWidth || std::abs(p.y) + c.radius > halfHeight)
-        return false;
-    for (const Shapes& other : objects)
-    {
-        if (other.type != ShapeType::Circle) continue;
-        double minDistance = other.radius + c.radius;
-        if ((other.position - p).lengthSquared() < minDistance * minDistance)
-            return false;
-    }
-    Shapes s = Shapes::createCircle(p, c.radius, c.staticBody ? 0.0 : c.mass);
+    else s = Shapes::createCircle(p,c.radius,mass);
+    s.rotation = c.angle*pi/180.0;
     s.restitution = c.restitution;
     if (!c.staticBody)
     {
-        s.velocity = Vec2(c.velocityX, c.velocityY);
+        s.velocity = Vec2(c.velocityX,c.velocityY);
         s.angularVelocity = c.angularVelocity;
     }
-    objects.push_back(s);
+    return s;
+}
+
+bool spawnBody(std::vector<Shapes>& objects, Vec2 p, const SimulationControls& c)
+{
+    if (objects.size() >= maxBodies) return false;
+    Shapes s = makeBody(p,c);
+    if (!canPlace(s,objects)) return false;
+    objects.push_back(std::move(s));
     return true;
 }
 
@@ -73,23 +68,31 @@ void resetScene(std::vector<Shapes>& objects)
     {
         initial.velocityX = (i % 2 == 0 ? 1.5f : -1.5f);
         initial.angularVelocity = (i % 2 == 0 ? 2.0f : -2.0f);
-        spawnCircle(objects, Vec2(-6.5 + (i % 6) * 2.6, 3.0 + (i / 6) * 2.0), initial);
+        spawnBody(objects, Vec2(-6.5 + (i % 6) * 2.6, 3.0 + (i / 6) * 2.0), initial);
     }
+    initial.shape = 1;
+    initial.width = 2.0f; initial.height = 0.8f;
+    initial.angularVelocity = 1.0f;
+    spawnBody(objects, Vec2(-2.0, 0.0), initial);
+    initial.shape = 2; initial.sides = 3;
+    spawnBody(objects, Vec2(2.0, 0.0), initial);
+    initial.shape = 0;
     initial.staticBody = true;
     initial.radius = 1.1f;
-    spawnCircle(objects, Vec2(-4.0, -4.0), initial);
-    spawnCircle(objects, Vec2(4.0, -4.0), initial);
+    spawnBody(objects, Vec2(-4.0, -4.0), initial);
+    spawnBody(objects, Vec2(4.0, -4.0), initial);
 }
 
 void spawnBatch(std::vector<Shapes>& objects, const SimulationControls& c)
 {
     static std::mt19937 rng(4122);
-    std::uniform_real_distribution<double> x(-halfWidth + c.radius, halfWidth - c.radius);
-    std::uniform_real_distribution<double> y(-halfHeight + c.radius, halfHeight - c.radius);
+    double r = makeBody({},c).boundingRadius();
+    std::uniform_real_distribution<double> x(-halfWidth + r, halfWidth - r);
+    std::uniform_real_distribution<double> y(-halfHeight + r, halfHeight - r);
     int added = 0;
     for (int attempts = 0; attempts < c.batchCount * 50 && added < c.batchCount
          && objects.size() < maxBodies; ++attempts)
-        if (spawnCircle(objects, Vec2(x(rng), y(rng)), c)) ++added;
+        if (spawnBody(objects, Vec2(x(rng), y(rng)), c)) ++added;
 }
 
 void run(GLFWwindow* window)
@@ -106,6 +109,8 @@ void run(GLFWwindow* window)
         FrameStats stats;
         std::vector<Shapes> objects;
         resetScene(objects);
+        const std::size_t noSelection = static_cast<std::size_t>(-1);
+        std::size_t selected = noSelection;
         double accumulator = 0.0;
         double previous = glfwGetTime();
         bool lastVsync = controls.vsync;
@@ -133,15 +138,52 @@ void run(GLFWwindow* window)
                 glfwSwapInterval(controls.vsync ? 1 : 0);
                 lastVsync = controls.vsync;
             }
-            if (actions.reset || actions.clear)
+            if (controls.tool != 2) selected = noSelection;
+            if (actions.reset || actions.clear || actions.loadStress)
             {
-                if (actions.reset) resetScene(objects); else objects.clear();
+                if (actions.reset) resetScene(objects);
+                else if (actions.loadStress)
+                {
+                    populateStressScene(objects,static_cast<std::size_t>(controls.stressCount));
+                    controls.paused = true;
+                }
+                else objects.clear();
+                selected = noSelection;
                 accumulator = 0.0;
                 stats.simulatedSeconds = 0.0;
                 frameDt = 0.0;
             }
-            if (actions.spawnAtCursor) spawnCircle(objects, actions.spawnPosition, controls);
+            if (actions.spawnAtCursor) spawnBody(objects, actions.spawnPosition, controls);
             if (actions.spawnBatch) spawnBatch(objects, controls);
+            if (actions.sandAtCursor || actions.pourSand)
+            {
+                Vec2 p = actions.sandAtCursor ? actions.spawnPosition : Vec2(0.0, 4.0);
+                spawnSand(objects,p,controls.sandCount,controls.sandRadius,controls.sandFriction);
+            }
+            if (actions.removeAtCursor)
+            {
+                auto i = pick(objects,actions.spawnPosition);
+                if (i < objects.size()) objects.erase(objects.begin()+i);
+                selected = noSelection;
+            }
+            if (actions.moveAtCursor)
+            {
+                if (selected >= objects.size())
+                {
+                    auto i = pick(objects,actions.spawnPosition);
+                    selected = i < objects.size() ? i : noSelection;
+                }
+                else
+                {
+                    Shapes moved = objects[selected];
+                    moved.position = actions.spawnPosition;
+                    if (canPlace(moved,objects,selected))
+                    {
+                        objects[selected] = std::move(moved);
+                        selected = noSelection;
+                    }
+                }
+            }
             physics.setThreadCount(static_cast<std::size_t>(controls.threadCount));
             physics.setGravity(Vec2(controls.gravityX, controls.gravityY));
             const auto start = Clock::now();
@@ -153,7 +195,7 @@ void run(GLFWwindow* window)
                 stats.candidatePairs += stepStats.candidatePairs;
                 stats.detectedContacts += stepStats.detectedContacts;
                 stats.resolvedContacts += stepStats.resolvedContacts;
-                for (Shapes& s : objects) applyWalls(s);
+                for (Shapes& s : objects) applyWalls(s,controls.floorFriction);
                 ++stats.steps;
                 stats.simulatedSeconds += PhysicsToolbox::timeStep;
             };
@@ -176,7 +218,8 @@ void run(GLFWwindow* window)
             stats.physicsMs = elapsedMs(start);
             const auto renderStart = Clock::now();
             renderer.render(objects, camera, fbWidth, fbHeight, controls.showGrid,
-                            controls.showVelocity, halfWidth, halfHeight);
+                            controls.showVelocity, halfWidth, halfHeight, controls.showPaths,
+                            Vec2(controls.gravityX,controls.gravityY), selected);
             gui.render();
             stats.renderMs = elapsedMs(renderStart);
             glfwSwapBuffers(window);

@@ -1,4 +1,5 @@
 #include "GUIManager.h"
+#include "SandboxScene.h"
 #include <imgui.h>
 #include <backends/imgui_impl_glfw.h>
 #include <backends/imgui_impl_opengl3.h>
@@ -59,6 +60,7 @@ GUIActions GUIManager::draw(SimulationControls& c, Camera2D& camera,
         if (ImGui::Button("Clear bodies")) actions.clear = true;
         ImGui::SliderFloat("Gravity X", &c.gravityX, -20.0f, 20.0f);
         ImGui::SliderFloat("Gravity Y", &c.gravityY, -30.0f, 30.0f);
+        ImGui::SliderFloat("Floor friction", &c.floorFriction, 0.0f, 2.0f);
         ImGui::SliderFloat("Time scale", &c.speed, 0.1f, 2.0f, "%.2fx");
         if (ImGui::BeginCombo("Physics threads", c.threadCount == 1 ? "1 (serial)" : c.threadCount == 2 ? "2" : c.threadCount == 4 ? "4" : "8"))
         {
@@ -70,8 +72,17 @@ GUIActions GUIManager::draw(SimulationControls& c, Camera2D& camera,
             ImGui::EndCombo();
         }
         ImGui::Separator();
-        ImGui::TextDisabled("SPAWN CIRCLES");
-        ImGui::SliderFloat("Radius (m)", &c.radius, 0.05f, 1.5f);
+        ImGui::TextDisabled("BODY TOOLS");
+        ImGui::Combo("Click tool", &c.tool, "Spawn\0Remove\0Move\0Sand\0");
+        ImGui::Combo("Shape", &c.shape, "Circle\0Rectangle\0Regular polygon\0");
+        if (c.shape == 1)
+        {
+            ImGui::SliderFloat("Width (m)", &c.width, 0.1f, 3.0f);
+            ImGui::SliderFloat("Height (m)", &c.height, 0.1f, 3.0f);
+        }
+        else ImGui::SliderFloat("Radius (m)", &c.radius, 0.05f, 1.5f);
+        if (c.shape == 2) ImGui::SliderInt("Polygon sides", &c.sides, 3, 8);
+        ImGui::SliderFloat("Angle (deg)", &c.angle, -180.0f, 180.0f);
         ImGui::Checkbox("Static (mass = 0)", &c.staticBody);
         ImGui::BeginDisabled(c.staticBody);
         ImGui::SliderFloat("Mass (kg)", &c.mass, 0.1f, 10.0f);
@@ -82,13 +93,23 @@ GUIActions GUIManager::draw(SimulationControls& c, Camera2D& camera,
         ImGui::SliderFloat("Restitution", &c.restitution, 0.0f, 1.0f);
         ImGui::SliderInt("Batch size", &c.batchCount, 1, 1000);
         actions.spawnBatch = ImGui::Button("Spawn batch");
-        ImGui::TextWrapped("Left click in the world to spawn. Polygon rendering is ready; polygon collisions are pending.");
+        ImGui::TextWrapped("Left click: selected tool. Move: click a body, then its destination (no overlap). Batch uses spawn settings.");
+        ImGui::Separator();
+        ImGui::TextDisabled("SAND");
+        ImGui::SliderInt("Grains per pour", &c.sandCount, 10, 1000);
+        ImGui::SliderFloat("Grain radius", &c.sandRadius, 0.04f, 0.18f);
+        ImGui::SliderFloat("Grain friction", &c.sandFriction, 0.0f, 2.0f);
+        actions.pourSand = ImGui::Button("Pour sand at top");
+        ImGui::TextWrapped("Sand click tool pours at cursor. Grain friction applies to newly spawned grains; floor friction is global.");
+        ImGui::SliderInt("Load-test bodies", &c.stressCount, 1000, static_cast<int>(SandboxScene::maxBodies));
+        actions.loadStress = ImGui::Button("Load paused FPS test");
         ImGui::Separator();
         ImGui::TextDisabled("VIEW");
         ImGui::Checkbox("Grid", &c.showGrid);
         ImGui::SameLine();
         ImGui::Checkbox("Velocity vectors", &c.showVelocity);
         ImGui::Checkbox("VSync", &c.vsync);
+        ImGui::Checkbox("Ballistic paths (no collisions)", &c.showPaths);
         if (ImGui::Button("Reset camera")) camera.reset();
         ImGui::SameLine();
         ImGui::Text("%.2fx", camera.getZoom());
@@ -96,7 +117,7 @@ GUIActions GUIManager::draw(SimulationControls& c, Camera2D& camera,
         ImGui::Separator();
         ImGui::TextDisabled("PERFORMANCE / PHYSICS");
         ImGui::Text("FPS: %.1f", ImGui::GetIO().Framerate);
-        ImGui::Text("Bodies: %zu / 5000", objects.size());
+        ImGui::Text("Bodies: %zu / %zu", objects.size(), SandboxScene::maxBodies);
         ImGui::Text("Physics: %.3f ms (%d steps)", stats.physicsMs, stats.steps);
         ImGui::Text("Render CPU: %.3f ms", stats.renderMs);
         ImGui::Text("Sim time: %.2f s", stats.simulatedSeconds);
@@ -122,7 +143,10 @@ GUIActions GUIManager::draw(SimulationControls& c, Camera2D& camera,
             camera.panPixels(io.MouseDelta.x, io.MouseDelta.y);
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         {
-            actions.spawnAtCursor = true;
+            actions.spawnAtCursor = c.tool == 0;
+            actions.sandAtCursor = c.tool == 3;
+            actions.removeAtCursor = c.tool == 1;
+            actions.moveAtCursor = c.tool == 2;
             actions.spawnPosition = camera.screenToWorld(io.MousePos.x, io.MousePos.y);
         }
     }

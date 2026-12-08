@@ -1,0 +1,35 @@
+Projectile max position error=2.781e-13%
+PASS projectile and mechanical energy
+unequal mass circles: E error=1.421e-14%, P error=0.000e+00%
+PASS unequal mass circles
+PASS analytical collision velocities
+oblique circles: E error=2.842e-14%, P error=0.000e+00%
+PASS oblique circles
+off-center circle/rectangle: E error=1.421e-14%, P error=0.000e+00%
+PASS off-center circle/rectangle
+PASS reversed shape order
+centered circle/rectangle: E error=1.421e-14%, P error=0.000e+00%
+PASS centered circle/rectangle
+PASS circle corner contact
+PASS circle corner miss
+PASS contained circle
+flat rectangle/rectangle: E error=1.421e-14%, P error=0.000e+00%
+PASS flat rectangle/rectangle
+PASS rotated rectangles
+PASS separated rectangles
+PASS triangle centroidal inertia
+PASS mass update inertia
+PASS static body
+PASS inelastic collision
+PASS mixed spatial grid versus brute force, oversized static bodies
+PASS mixed serial/2-thread agreement
+PASS mixed serial/4-thread agreement
+PASS mixed serial/8-thread agreement
+PASS end-to-end collision during stepping
+PASS gravity and rectangular floor bounce
+PASS flat polygon wall bounce
+PASS rotated polygon wall bounce conserves kinetic energy
+PASS circle wall bounce
+PASS point picking for polygons and circles
+PASS placement rejects overlaps and out of bounds
+PASS 50,000-body stress scene is in bounds and nonoverlapping

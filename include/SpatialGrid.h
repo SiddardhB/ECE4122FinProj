@@ -4,8 +4,9 @@
 #include <unordered_map>
 #include <vector>
 
-// Center-cell grid for circles. Cell width >= largest diameter, so any
-// overlapping circles must occupy either the same cell or adjacent cells.
+// Center-cell grid using enclosing circles for all convex shapes.
+// Oversized static bodies are checked separately so a large floor does not
+// inflate the grid cell size for every dynamic object.
 class SpatialGrid
 {
 public:
@@ -15,6 +16,12 @@ public:
     template<class Visitor>
     void visit(Index i, Visitor&& visitor) const
     {
+        if (large[i])
+        {
+            for (Index j = i+1; j < locations.size(); ++j) visitor(j);
+            return;
+        }
+        for (Index j : oversized) if (j > i) visitor(j);
         const auto cell = locations[i];
         for (int dy = -1; dy <= 1; ++dy)
             for (int dx = -1; dx <= 1; ++dx)
@@ -40,4 +47,6 @@ private:
     };
     std::unordered_map<Cell, std::vector<Index>, Hash> cells;
     std::vector<Cell> locations;
+    std::vector<unsigned char> large;
+    std::vector<Index> oversized;
 };

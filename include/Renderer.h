@@ -3,6 +3,7 @@
 #include "Camera2D.h"
 #include "Shapes.h"
 #include <vector>
+#include <cstddef>
 
 // Requires an active OpenGL 3.3 context and initialized GLEW.
 // Destroy the renderer before destroying the OpenGL context.
@@ -19,7 +20,8 @@ public:
     void render(const std::vector<Shapes>& objects, const Camera2D& camera,
                 int framebufferWidth, int framebufferHeight,
                 bool showGrid, bool showVelocity, double halfWidth,
-                double halfHeight);
+                double halfHeight, bool showPaths = false, Vec2 gravity = {},
+                std::size_t selected = static_cast<std::size_t>(-1));
 
 private:
     struct Color { float r, g, b; };

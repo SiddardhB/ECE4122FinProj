@@ -1,0 +1,11 @@
+PASS zero floor friction preserves horizontal velocity
+PASS floor friction reduces slip and induces spin
+PASS floor friction dissipates kinetic energy
+PASS side walls remain frictionless
+PASS ordinary body collisions remain frictionless
+PASS grain contact transfers tangential momentum
+PASS grain contact conserves linear momentum
+PASS grain contact dissipates kinetic energy
+PASS sand pour creates requested grains in empty space
+PASS grains are valid and initially nonoverlapping
+PASS 150 grains remain finite and above floor after five seconds

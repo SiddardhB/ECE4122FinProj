@@ -132,15 +132,17 @@ void Renderer::drawShape(const Shapes& s, bool showVelocity)
                                      : Color{0.91f, 0.60f, 0.28f});
     if (s.type == ShapeType::Circle)
     {
-        for (int i = 0; i < circleSegments; ++i)
+        if (s.sand) fill = Color{0.88f,0.73f,0.42f};
+        const int stride = s.sand ? 4 : 1;
+        for (int i = 0; i < circleSegments; i += stride)
         {
             Vec2 a = s.position + unitCircle[i] * s.radius;
-            Vec2 b = s.position + unitCircle[(i + 1) % circleSegments] * s.radius;
+            Vec2 b = s.position + unitCircle[(i + stride) % circleSegments] * s.radius;
             addTriangle(s.position, a, b, fill);
-            addLine(a, b, outline);
+            if (!s.sand) addLine(a, b, outline);
         }
         // Orientation indicator makes angular motion visible on a circle.
-        addLine(s.position, s.position + Vec2(std::cos(s.rotation),
+        if (!s.sand) addLine(s.position, s.position + Vec2(std::cos(s.rotation),
                 std::sin(s.rotation)) * s.radius, outline);
     }
     else
@@ -181,7 +183,8 @@ void Renderer::drawBatch(const std::vector<Vertex>& batch, unsigned int mode)
 
 void Renderer::render(const std::vector<Shapes>& objects, const Camera2D& camera,
                       int w, int h, bool showGrid, bool showVelocity,
-                      double halfWidth, double halfHeight)
+                      double halfWidth, double halfHeight, bool showPaths, Vec2 gravity,
+                      std::size_t selected)
 {
     if (w <= 0 || h <= 0) return;
     glViewport(0, 0, w, h);
@@ -207,6 +210,32 @@ void Renderer::render(const std::vector<Shapes>& objects, const Camera2D& camera
     drawBatch(lines, GL_LINES);
     lines.clear();
     for (const Shapes& s : objects) drawShape(s, showVelocity);
+    if (showPaths)
+    {
+        // Bound the optional preview cost in large scenes.
+        std::size_t shown = 0;
+        for (const Shapes& s : objects)
+        {
+            if (s.mass == 0.0) continue;
+            if (shown++ >= 100) break;
+            Vec2 prev = s.position;
+            for (int i=1; i<=20; ++i)
+            {
+                double t = i/20.0;
+                Vec2 next = s.position+s.velocity*t+gravity*(0.5*t*t);
+                addLine(prev,next,{0.35f,0.82f,0.55f});
+                prev = next;
+            }
+        }
+    }
+    if (selected < objects.size())
+    {
+        const Shapes& s = objects[selected];
+        double r = s.boundingRadius()+0.12;
+        for (int i=0; i<circleSegments; ++i)
+            addLine(s.position+unitCircle[i]*r,
+                    s.position+unitCircle[(i+1)%circleSegments]*r,{1.0f,0.9f,0.2f});
+    }
     drawBatch(triangles, GL_TRIANGLES);
     drawBatch(lines, GL_LINES);
     glBindVertexArray(0);
